@@ -448,6 +448,9 @@ main() {
   # matters: omarchy-theme-set stages into next-theme, which lives inside this
   # same directory, so an unfiltered watch fires repeatedly during staging and
   # pushes the *old* palette before the swap has happened.
+  #
+  # setpriv ends inotifywait with this host, however it goes. It would otherwise
+  # outlive every browser session and hold one of the user's inotify instances.
   local file
   while read -r _ _ file; do
     case $file in
@@ -459,7 +462,7 @@ main() {
     # extension gets one update per theme switch and never reads a half-swap.
     while read -r -t 0.2 _ _ _; do :; done
     emit_palette
-  done < <(inotifywait -m -q -e create,moved_to,close_write,delete,move_self "$STATE_DIR" 2>/dev/null)
+  done < <(setpriv --pdeathsig TERM inotifywait -m -q -e create,moved_to,close_write,delete,move_self "$STATE_DIR" 2>/dev/null)
 
   # inotifywait died (or was never available). Keep the port open so the browser
   # keeps the palette it already has instead of tearing the connection down.

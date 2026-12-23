@@ -403,3 +403,26 @@ test('palette output is bounded, uses stdin rather than a large argv, and suppor
   assert.equal(oversized.messages[0].name.length, 64);
   assert.equal(oversized.stderr, '');
 });
+
+test('the theme watcher ends with the host', async t => {
+  const s = await sandbox(t);
+  const pidFile = join(s.root, 'watcher');
+  const watcher = join(s.env.OMARCHY_PATH, 'bin/inotifywait');
+  await writeFile(watcher, '#!/bin/bash\necho $$ >"$TEST_ROOT/watcher.new"\nmv "$TEST_ROOT/watcher.new" "$TEST_ROOT/watcher"\nexec sleep 30\n');
+  await chmod(watcher, 0o755);
+
+  const host = fileURLToPath(new URL('../bin/omarchy-browser-theme-host', import.meta.url));
+  const child = spawn('/bin/bash', [host], { env: s.env, stdio: ['pipe', 'ignore', 'ignore'] });
+  t.after(() => child.kill('SIGKILL'));
+  const exited = new Promise(resolve => child.on('exit', resolve));
+  for (let i = 0; i < 100 && !await exists(pidFile); i++) await delay(50);
+  const pid = Number(await readFile(pidFile, 'utf8'));
+  const running = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  t.after(() => { if (running()) process.kill(pid); });
+  assert.ok(running(), 'watching while the browser is connected');
+
+  child.stdin.end();
+  await exited;
+  for (let i = 0; i < 40 && running(); i++) await delay(50);
+  assert.equal(running(), false);
+});
