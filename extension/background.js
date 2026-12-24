@@ -240,13 +240,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   const id = String(++nextRequestId);
-  pending.set(id, sendResponse);
   const timer = setTimeout(() => {
     const settle = pending.get(id);
     if (!settle) return;
     pending.delete(id);
     settle({ ok: false, error: 'timed out waiting for host' });
   }, REQUEST_TIMEOUT_MS);
+  pending.set(id, (reply) => {
+    clearTimeout(timer);
+    sendResponse(reply);
+  });
 
   // postMessage throws on a port that disconnected since the null check above --
   // a narrow race, but an uncaught throw here escapes before `return true`, so
