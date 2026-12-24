@@ -302,3 +302,16 @@ test('all bundled gallery specifications and exact schema boundaries remain vali
   assert.equal(w.fetches.length, themes.length + 1);
   assert.equal(w.timers.size, 0);
 });
+
+test('set-theme clears its request timer when the host replies or disconnects', async () => {
+  for (const settle of [(w) => w.finish(), (w) => w.ports.at(-1).onDisconnect.emit()]) {
+    const w = worker();
+    const reply = w.send({ type: 'omarchy-set-theme', name: 'Review' });
+    assert.equal(w.timers.size, 1);
+    const [requestTimer] = w.timers.keys();
+    settle(w);
+    assert.equal(w.timers.has(requestTimer), false);
+    await reply;
+    assert.equal(reply.replies.length, 1);
+  }
+});
