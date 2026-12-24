@@ -459,7 +459,13 @@ main() {
     # extension gets one update per theme switch and never reads a half-swap.
     while read -r -t 0.2 _ _ _; do :; done
     emit_palette
-  done < <(inotifywait -m -q -e create,moved_to,close_write,delete,move_self "$STATE_DIR" 2>/dev/null)
+  done < <(
+    # The host can exit before setpriv arms the signal. Check the parent
+    # afterwards so a child already adopted by another process exits too.
+    setpriv --pdeathsig TERM /bin/bash -c '
+      [[ $PPID == "$1" ]] && exec inotifywait -m -q -e create,moved_to,close_write,delete,move_self "$2"
+    ' _ "$MAIN_PID" "$STATE_DIR" 2>/dev/null
+  )
 
   # inotifywait died (or was never available). Keep the port open so the browser
   # keeps the palette it already has instead of tearing the connection down.
