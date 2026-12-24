@@ -404,12 +404,17 @@ test('palette output is bounded, uses stdin rather than a large argv, and suppor
   assert.equal(oversized.stderr, '');
 });
 
-test('the theme watcher ends with the host', async t => {
+async function checkWatcher(t, early) {
   const s = await sandbox(t);
   const pidFile = join(s.root, 'watcher');
-  const watcher = join(s.env.OMARCHY_PATH, 'bin/inotifywait');
-  await writeFile(watcher, '#!/bin/bash\necho $$ >"$TEST_ROOT/watcher.new"\nmv "$TEST_ROOT/watcher.new" "$TEST_ROOT/watcher"\nexec sleep 30\n');
-  await chmod(watcher, 0o755);
+  const bin = join(s.env.OMARCHY_PATH, 'bin');
+  const record = 'echo $$ >"$TEST_ROOT/watcher.new"\nmv "$TEST_ROOT/watcher.new" "$TEST_ROOT/watcher"\n';
+  if (early) {
+    // Hold the child until the host exits, before setpriv can arm the signal.
+    await writeFile(join(bin, 'setpriv'), '#!/bin/bash\n' + record +
+      'while kill -0 "$PPID" 2>/dev/null; do sleep 0.01; done\nexec /usr/bin/setpriv "$@"\n', { mode: 0o755 });
+  }
+  await writeFile(join(bin, 'inotifywait'), '#!/bin/bash\n' + (early ? '' : record) + 'exec sleep 30\n', { mode: 0o755 });
 
   const host = fileURLToPath(new URL('../bin/omarchy-browser-theme-host', import.meta.url));
   const child = spawn('/bin/bash', [host], { env: s.env, stdio: ['pipe', 'ignore', 'ignore'] });
@@ -425,4 +430,7 @@ test('the theme watcher ends with the host', async t => {
   await exited;
   for (let i = 0; i < 40 && running(); i++) await delay(50);
   assert.equal(running(), false);
-});
+}
+
+test('the theme watcher ends with the host', t => checkWatcher(t, false));
+test('the theme watcher cannot start after the host exits', t => checkWatcher(t, true));
